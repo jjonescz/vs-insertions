@@ -36,3 +36,26 @@ jobs:
 
       - name: Push to NuGet
         run: dotnet nuget push ./artifacts/*.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Push to Azure Artifacts
+        env:
+          AZURE_ARTIFACTS_FEED_URL: https://pkgs.dev.azure.com/jjones/public/_packaging/public/nuget/v3/index.json
+        run: |
+          access_token=$(az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv)
+          echo "::add-mask::$access_token"
+          dotnet nuget add source "$AZURE_ARTIFACTS_FEED_URL" \
+            --name jjones-public \
+            --username AzureDevOps \
+            --password "$access_token" \
+            --store-password-in-clear-text
+          dotnet nuget push ./artifacts/*.nupkg \
+            --api-key AzureDevOps \
+            --source jjones-public \
+            --skip-duplicate

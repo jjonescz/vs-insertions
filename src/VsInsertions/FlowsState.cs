@@ -13,6 +13,8 @@ public sealed class RepoPrCache
     public List<FlowPr>? ClosedLocPrs { get; set; }
     public List<FlowPr>? MergePrs { get; set; }
     public List<FlowPr>? ClosedMergePrs { get; set; }
+    public List<FlowPr>? FbaPrs { get; set; }
+    public List<FlowPr>? ClosedFbaPrs { get; set; }
     public HashSet<string> ExpandedRows { get; set; } = [];
 }
 
