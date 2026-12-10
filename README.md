@@ -18,6 +18,8 @@ You may need to specify the feed if you don't have nuget.org among your feeds:
 
 ```sh
 dnx vs-insertions --source https://api.nuget.org/v3/index.json
+# or from an alternative feed:
+dnx vs-insertions --source https://pkgs.dev.azure.com/jjones/public/_packaging/public/nuget/v3/index.json
 ```
 
 It starts a local web server on <http://localhost:47213> and opens the dashboard in your browser.
