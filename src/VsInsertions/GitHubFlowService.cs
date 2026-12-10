@@ -19,7 +19,7 @@ public sealed class GitHubFlowService(ILogger<GitHubFlowService> logger)
 
     /// <summary>
     /// Searches for all flow-related PRs in a single GraphQL request.
-    /// Combines incoming flow PRs, localization PRs, merge PRs, and outgoing flow PRs.
+    /// Combines incoming flow PRs, localization PRs, merge PRs, FBA source sync PRs, and outgoing flow PRs.
     /// </summary>
     public async Task<FlowPrSearchResults> SearchAllPrsAsync(
         HttpClient client,
@@ -33,6 +33,7 @@ public sealed class GitHubFlowService(ILogger<GitHubFlowService> logger)
 
         const string nodeFields = "... on PullRequest { number title state url createdAt updatedAt merged baseRefName }";
         const string nodeFieldsWithRepo = "... on PullRequest { number title state url createdAt updatedAt merged baseRefName repository { owner { login } name } }";
+        const string nodeFieldsWithBody = "... on PullRequest { number title state url createdAt updatedAt merged baseRefName body }";
 
         var variables = new Dictionary<string, string>();
         var varDecls = new List<string>();
@@ -48,8 +49,9 @@ public sealed class GitHubFlowService(ILogger<GitHubFlowService> logger)
         AddSearch("flowPrs", "q0", $"repo:{owner}/{repo} is:pr author:app/dotnet-maestro", nodeFields);
         AddSearch("locPrs", "q1", $"repo:{owner}/{repo} is:pr in:title \"Localized file check-in by OneLocBuild Task:\"", nodeFields);
         AddSearch("mergePrs", "q2", $"repo:{owner}/{repo} is:pr author:app/github-actions \"[automated] Merge branch\"", nodeFields);
+        AddSearch("fbaPrs", "q3", $"repo:{owner}/{repo} is:pr author:app/github-actions in:title \"Update FBA sources\"", nodeFieldsWithBody);
 
-        int varIdx = 3;
+        int varIdx = 4;
         int outBatchCount = 0;
         foreach (var batch in outgoingRepos.Chunk(5))
         {
@@ -69,6 +71,7 @@ public sealed class GitHubFlowService(ILogger<GitHubFlowService> logger)
         SplitSearchByState(data?["flowPrs"], repoName, result.OpenFlowPrs, result.ClosedFlowPrs);
         SplitSearchByState(data?["locPrs"], repoName, result.OpenLocPrs, result.ClosedLocPrs);
         SplitSearchByState(data?["mergePrs"], repoName, result.OpenMergePrs, result.ClosedMergePrs);
+        SplitSearchByState(data?["fbaPrs"], repoName, result.OpenFbaPrs, result.ClosedFbaPrs);
 
         for (int i = 0; i < outBatchCount; i++)
             SplitSearchByState(data?[$"out_{i}"], null, result.OpenOutgoingFlowPrs, result.ClosedOutgoingFlowPrs);
@@ -250,6 +253,7 @@ public sealed class GitHubFlowService(ILogger<GitHubFlowService> logger)
                 UpdatedAt = node["updatedAt"]?.GetValue<DateTimeOffset>(),
                 Merged = merged,
                 TargetBranch = node["baseRefName"]?.ToString(),
+                Body = node["body"]?.ToString(),
             };
 
             if (pr.State == "open")
@@ -1164,6 +1168,8 @@ public sealed class FlowPrSearchResults
     public List<FlowPr> ClosedLocPrs { get; } = [];
     public List<FlowPr> OpenMergePrs { get; } = [];
     public List<FlowPr> ClosedMergePrs { get; } = [];
+    public List<FlowPr> OpenFbaPrs { get; } = [];
+    public List<FlowPr> ClosedFbaPrs { get; } = [];
     public List<FlowPr> OpenOutgoingFlowPrs { get; } = [];
     public List<FlowPr> ClosedOutgoingFlowPrs { get; } = [];
 }

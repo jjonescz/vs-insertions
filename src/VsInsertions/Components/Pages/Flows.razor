@@ -184,6 +184,8 @@
     private List<FlowPr>? closedLocPrs { get => currentPrCache.ClosedLocPrs; set => currentPrCache.ClosedLocPrs = value; }
     private List<FlowPr>? mergePrs { get => currentPrCache.MergePrs; set => currentPrCache.MergePrs = value; }
     private List<FlowPr>? closedMergePrs { get => currentPrCache.ClosedMergePrs; set => currentPrCache.ClosedMergePrs = value; }
+    private List<FlowPr>? fbaPrs { get => currentPrCache.FbaPrs; set => currentPrCache.FbaPrs = value; }
+    private List<FlowPr>? closedFbaPrs { get => currentPrCache.ClosedFbaPrs; set => currentPrCache.ClosedFbaPrs = value; }
     private bool loadingPrs;
     private bool loadingOutgoingPrs;
     private string? prError;
@@ -445,6 +447,12 @@
                 .OrderByDescending(p => p.Number)
                 .ToList();
             closedMergePrs = results.ClosedMergePrs
+                .OrderByDescending(p => p.Number)
+                .ToList();
+            fbaPrs = results.OpenFbaPrs
+                .OrderByDescending(p => p.Number)
+                .ToList();
+            closedFbaPrs = results.ClosedFbaPrs
                 .OrderByDescending(p => p.Number)
                 .ToList();
             outgoingFlowPrs = results.OpenOutgoingFlowPrs
@@ -1063,6 +1071,28 @@
             }
         }
 
+        // FBA source sync PRs (github-actions[bot]) from dotnet/sdk — group by target branch, one row per branch.
+        {
+            var allFba = (fbaPrs ?? []).Concat(closedFbaPrs ?? []).ToList();
+            var branchGroups = allFba
+                .GroupBy(pr => pr.TargetBranch ?? "unknown", StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            foreach (var group in branchGroups)
+            {
+                var open = group.Where(p => p.State == "open").OrderByDescending(p => p.Number).ToList();
+                var closed = group.Where(p => p.State != "open").OrderByDescending(p => p.Number).ToList();
+                var prs = open.Count > 0 ? open : closed.Take(1).ToList();
+                rows.Add(new UnifiedFlowRow
+                {
+                    OtherRepo = "File-based app sources (dotnet/sdk)",
+                    IsIncoming = true,
+                    SourceBranch = ExtractFbaSdkBranch(prs[0].Body),
+                    Prs = prs,
+                });
+            }
+        }
+
         // Apply cached source manifest check results only to active flows.
         var manifestResults = FlowsState.ManifestCheckResults;
         if (manifestResults.Count > 0)
@@ -1119,6 +1149,15 @@
                 return title[1..end];
         }
         return null;
+    }
+
+    /// <summary>Extracts the dotnet/sdk branch from an FBA source sync PR body ("... from dotnet/sdk `branch`.").</summary>
+    private static string? ExtractFbaSdkBranch(string? body)
+    {
+        if (body is null)
+            return null;
+        var match = System.Text.RegularExpressions.Regex.Match(body, @"from dotnet/sdk `([^`]+)`");
+        return match.Success ? match.Groups[1].Value : null;
     }
 
     /// <summary>
