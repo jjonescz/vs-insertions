@@ -186,6 +186,8 @@
     private List<FlowPr>? closedMergePrs { get => currentPrCache.ClosedMergePrs; set => currentPrCache.ClosedMergePrs = value; }
     private List<FlowPr>? fbaPrs { get => currentPrCache.FbaPrs; set => currentPrCache.FbaPrs = value; }
     private List<FlowPr>? closedFbaPrs { get => currentPrCache.ClosedFbaPrs; set => currentPrCache.ClosedFbaPrs = value; }
+    private List<FlowPr>? dependabotPrs { get => currentPrCache.DependabotPrs; set => currentPrCache.DependabotPrs = value; }
+    private List<FlowPr>? closedDependabotPrs { get => currentPrCache.ClosedDependabotPrs; set => currentPrCache.ClosedDependabotPrs = value; }
     private bool loadingPrs;
     private bool loadingOutgoingPrs;
     private string? prError;
@@ -453,6 +455,12 @@
                 .OrderByDescending(p => p.Number)
                 .ToList();
             closedFbaPrs = results.ClosedFbaPrs
+                .OrderByDescending(p => p.Number)
+                .ToList();
+            dependabotPrs = results.OpenDependabotPrs
+                .OrderByDescending(p => p.Number)
+                .ToList();
+            closedDependabotPrs = results.ClosedDependabotPrs
                 .OrderByDescending(p => p.Number)
                 .ToList();
             outgoingFlowPrs = results.OpenOutgoingFlowPrs
@@ -1088,6 +1096,27 @@
                     OtherRepo = "File-based app sources (dotnet/sdk)",
                     IsIncoming = true,
                     SourceBranch = ExtractFbaSdkBranch(prs[0].Body),
+                    Prs = prs,
+                });
+            }
+        }
+
+        // Dependabot PRs — group by target branch, one row per branch.
+        {
+            var allDependabot = (dependabotPrs ?? []).Concat(closedDependabotPrs ?? []).ToList();
+            var branchGroups = allDependabot
+                .GroupBy(pr => pr.TargetBranch ?? "unknown", StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            foreach (var group in branchGroups)
+            {
+                var open = group.Where(p => p.State == "open").OrderByDescending(p => p.Number).ToList();
+                var closed = group.Where(p => p.State != "open").OrderByDescending(p => p.Number).ToList();
+                var prs = open.Count > 0 ? open : closed.Take(1).ToList();
+                rows.Add(new UnifiedFlowRow
+                {
+                    OtherRepo = "Dependabot",
+                    IsIncoming = true,
                     Prs = prs,
                 });
             }
