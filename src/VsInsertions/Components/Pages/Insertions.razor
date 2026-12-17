@@ -299,6 +299,8 @@ else
     private string? errorHtml;
     private string? adoError;
 
+    private readonly CancellationTokenSource pageLifetime = new();
+
     protected override void OnInitialized()
     {
         // Azure DevOps requests are authenticated with a token obtained from the Azure CLI.
@@ -308,6 +310,8 @@ else
 
     public void Dispose()
     {
+        pageLifetime.Cancel();
+        pageLifetime.Dispose();
         client?.Dispose();
     }
 
@@ -321,6 +325,7 @@ else
 
     private async Task StartAsync()
     {
+        var cancellationToken = pageLifetime.Token;
         started = true;
         changesService = new InsertionChangesService(client, TitleParser);
         insertions = null;
@@ -332,7 +337,11 @@ else
         try
         {
             // Validate up front that an Azure DevOps token can be obtained via the Azure CLI.
-            await AdoTokenProvider.GetTokenAsync();
+            await AdoTokenProvider.GetTokenAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
         }
         catch (Exception ex)
         {
@@ -342,11 +351,13 @@ else
             return;
         }
 
-        await LoadMoreAsync();
+        if (!cancellationToken.IsCancellationRequested)
+            await LoadMoreAsync();
     }
 
     private async Task LoadMoreAsync()
     {
+        var cancellationToken = pageLifetime.Token;
         loading = true;
         await InvokeAsync(StateHasChanged);
         try
@@ -354,21 +365,22 @@ else
             var moreInsertions = new List<VsInsertion>();
             foreach (var creatorId in InsertionChangesService.InsertionCreatorIds)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var skip = loadedInsertionCountsByCreatorId.GetValueOrDefault(creatorId);
                 var url = GetInsertionsListUrl(creatorId, skip);
                 Console.WriteLine(url);
-                var response = await client.GetAsync(url);
+                using var response = await client.GetAsync(url, cancellationToken);
                 Console.WriteLine("Loaded");
 
                 string? responseText = null;
                 JsonNode? node;
                 try
                 {
-                    responseText = await response.Content.ReadAsStringAsync();
+                    responseText = await response.Content.ReadAsStringAsync(cancellationToken);
                     response.EnsureSuccessStatusCode();
                     node = JsonNode.Parse(responseText);
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
                     Console.WriteLine(ex);
                     errorHtml = responseText ?? ex.ToString();
@@ -380,6 +392,7 @@ else
                 loadedInsertionCountsByCreatorId[creatorId] = skip + creatorInsertions.Length;
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             errorHtml = null;
 
             if (insertions == null)
@@ -391,13 +404,19 @@ else
                 insertions = insertions.Concat(moreInsertions).DistinctBy(x => x.PullRequestId).ToArray();
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
         finally
         {
             loading = false;
-            await InvokeAsync(StateHasChanged);
+            if (!cancellationToken.IsCancellationRequested)
+                await InvokeAsync(StateHasChanged);
         }
 
-        AutoLoadRps();
+        if (!cancellationToken.IsCancellationRequested)
+            AutoLoadRps();
     }
 
     private string GetInsertionsListUrl(string creatorId, int skip)
