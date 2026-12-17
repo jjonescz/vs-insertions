@@ -54,7 +54,11 @@
     </text>;
 }
 
-@if (browser)
+@if (!browser && config is null)
+{
+    <p role="status">Loading...</p>
+}
+else if (browser)
 {
     <div class="my-2 d-flex flex-wrap align-items-center gap-2">
         @if (adoReady)
