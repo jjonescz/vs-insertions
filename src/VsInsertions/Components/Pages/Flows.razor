@@ -54,7 +54,11 @@
     </text>;
 }
 
-@if (browser)
+@if (!browser && config is null)
+{
+    <p role="status">Loading...</p>
+}
+else if (browser)
 {
     <div class="my-2 d-flex flex-wrap align-items-center gap-2">
         @if (adoReady)
@@ -145,7 +149,7 @@
 }
 
 @* Extra space so expanding/collapsing rows near the bottom doesn't cause scroll jumps. *@
-<div style="height: 100vh;"></div>
+<div style="height: 75vh;"></div>
 
 @code {
     // === State ===
@@ -186,6 +190,8 @@
     private List<FlowPr>? closedMergePrs { get => currentPrCache.ClosedMergePrs; set => currentPrCache.ClosedMergePrs = value; }
     private List<FlowPr>? fbaPrs { get => currentPrCache.FbaPrs; set => currentPrCache.FbaPrs = value; }
     private List<FlowPr>? closedFbaPrs { get => currentPrCache.ClosedFbaPrs; set => currentPrCache.ClosedFbaPrs = value; }
+    private List<FlowPr>? dependabotPrs { get => currentPrCache.DependabotPrs; set => currentPrCache.DependabotPrs = value; }
+    private List<FlowPr>? closedDependabotPrs { get => currentPrCache.ClosedDependabotPrs; set => currentPrCache.ClosedDependabotPrs = value; }
     private bool loadingPrs;
     private bool loadingOutgoingPrs;
     private string? prError;
@@ -453,6 +459,12 @@
                 .OrderByDescending(p => p.Number)
                 .ToList();
             closedFbaPrs = results.ClosedFbaPrs
+                .OrderByDescending(p => p.Number)
+                .ToList();
+            dependabotPrs = results.OpenDependabotPrs
+                .OrderByDescending(p => p.Number)
+                .ToList();
+            closedDependabotPrs = results.ClosedDependabotPrs
                 .OrderByDescending(p => p.Number)
                 .ToList();
             outgoingFlowPrs = results.OpenOutgoingFlowPrs
@@ -1093,6 +1105,28 @@
             }
         }
 
+        // Dependabot PRs — group by target branch and dependency, one row per pair.
+        {
+            var allDependabot = (dependabotPrs ?? []).Concat(closedDependabotPrs ?? []).ToList();
+            var branchGroups = allDependabot
+                .GroupBy(pr => $"{pr.TargetBranch ?? "unknown"}|{ExtractDependabotDependency(pr.Title)}", StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            foreach (var group in branchGroups)
+            {
+                var open = group.Where(p => p.State == "open").OrderByDescending(p => p.Number).ToList();
+                var closed = group.Where(p => p.State != "open").OrderByDescending(p => p.Number).ToList();
+                var prs = open.Count > 0 ? open : closed.Take(1).ToList();
+                rows.Add(new UnifiedFlowRow
+                {
+                    OtherRepo = "Dependabot",
+                    IsIncoming = true,
+                    ChannelLabel = ExtractDependabotDependency(prs[0].Title),
+                    Prs = prs,
+                });
+            }
+        }
+
         // Apply cached source manifest check results only to active flows.
         var manifestResults = FlowsState.ManifestCheckResults;
         if (manifestResults.Count > 0)
@@ -1149,6 +1183,23 @@
                 return title[1..end];
         }
         return null;
+    }
+
+    /// <summary>
+    /// Extracts the updated dependency from a Dependabot PR title, e.g.,
+    /// "Bump dotnet-sdk from 11.0.100 to 11.0.101" → "dotnet-sdk",
+    /// "Bump the nuget group with 3 updates" → "nuget group".
+    /// </summary>
+    private static string? ExtractDependabotDependency(string? title)
+    {
+        if (title is null)
+            return null;
+        var match = System.Text.RegularExpressions.Regex.Match(title,
+            @"^(?:[^:]*:\s*)?(?:bump|update)\s+(?:the\s+(?<group>\S+)\s+group\b|(?<dep>\S+))",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!match.Success)
+            return null;
+        return match.Groups["group"].Success ? $"{match.Groups["group"].Value} group" : match.Groups["dep"].Value;
     }
 
     /// <summary>Extracts the dotnet/sdk branch from an FBA source sync PR body ("... from dotnet/sdk `branch`.").</summary>

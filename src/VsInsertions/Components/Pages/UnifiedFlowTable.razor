@@ -75,7 +75,7 @@ else
                 @foreach (var row in group
                     .OrderBy(r => GetOtherRepoBranch(r), StringComparer.OrdinalIgnoreCase)
                     .ThenBy(r => IsCircular(r) ? 0 : r.IsIncoming ? 1 : 2)
-                    .ThenBy(r => r.Subscription?.Channel, StringComparer.OrdinalIgnoreCase))
+                    .ThenBy(r => r.Subscription?.Channel ?? r.ChannelLabel, StringComparer.OrdinalIgnoreCase))
                 {
                     var primaryPr = row.Prs.FirstOrDefault();
                     var isExpanded = ExpandedRows.Contains(row.RowKey);
@@ -116,7 +116,7 @@ else
 
                         @* Channel *@
                         <td style="cursor: pointer;" @onclick="() => ToggleRow(row)" title="@ChannelTooltip(row)">
-                            @(row.Subscription?.Channel ?? "—")
+                            @(row.Subscription?.Channel ?? row.ChannelLabel ?? "—")
                         </td>
 
                         @* Selected repo branch *@

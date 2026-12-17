@@ -9,6 +9,9 @@ public sealed class UnifiedFlowRow
     public string? SourceBranch { get; init; }
     public List<FlowPr> Prs { get; init; } = [];
 
+    /// <summary>Text shown in the Channel column for rows without a subscription (e.g., the Dependabot dependency name).</summary>
+    public string? ChannelLabel { get; init; }
+
     /// <summary>Whether automatic flow is enabled by both the subscription and its source default channel.</summary>
     public bool IsActive => Subscription?.IsActive != false && DefaultChannel?.Enabled != false;
 
@@ -28,5 +31,5 @@ public sealed class UnifiedFlowRow
     public string? LatestSourceCommitSha { get; set; }
 
     /// <summary>Stable key for expand/collapse state.</summary>
-    public string RowKey => Subscription?.Id ?? $"{OtherRepo}|{IsIncoming}|{Subscription?.Channel}|{Subscription?.TargetBranch}|{Prs.FirstOrDefault()?.TargetBranch}";
+    public string RowKey => Subscription?.Id ?? $"{OtherRepo}|{IsIncoming}|{Subscription?.Channel ?? ChannelLabel}|{Subscription?.TargetBranch}|{Prs.FirstOrDefault()?.TargetBranch}";
 }
