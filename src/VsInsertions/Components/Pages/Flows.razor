@@ -1101,11 +1101,11 @@
             }
         }
 
-        // Dependabot PRs — group by target branch, one row per branch.
+        // Dependabot PRs — group by target branch and dependency, one row per pair.
         {
             var allDependabot = (dependabotPrs ?? []).Concat(closedDependabotPrs ?? []).ToList();
             var branchGroups = allDependabot
-                .GroupBy(pr => pr.TargetBranch ?? "unknown", StringComparer.OrdinalIgnoreCase)
+                .GroupBy(pr => $"{pr.TargetBranch ?? "unknown"}|{ExtractDependabotDependency(pr.Title)}", StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             foreach (var group in branchGroups)
@@ -1117,6 +1117,7 @@
                 {
                     OtherRepo = "Dependabot",
                     IsIncoming = true,
+                    ChannelLabel = ExtractDependabotDependency(prs[0].Title),
                     Prs = prs,
                 });
             }
@@ -1178,6 +1179,23 @@
                 return title[1..end];
         }
         return null;
+    }
+
+    /// <summary>
+    /// Extracts the updated dependency from a Dependabot PR title, e.g.,
+    /// "Bump dotnet-sdk from 11.0.100 to 11.0.101" → "dotnet-sdk",
+    /// "Bump the nuget group with 3 updates" → "nuget group".
+    /// </summary>
+    private static string? ExtractDependabotDependency(string? title)
+    {
+        if (title is null)
+            return null;
+        var match = System.Text.RegularExpressions.Regex.Match(title,
+            @"^(?:[^:]*:\s*)?(?:bump|update)\s+(?:the\s+(?<group>\S+)\s+group\b|(?<dep>\S+))",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!match.Success)
+            return null;
+        return match.Groups["group"].Success ? $"{match.Groups["group"].Value} group" : match.Groups["dep"].Value;
     }
 
     /// <summary>Extracts the dotnet/sdk branch from an FBA source sync PR body ("... from dotnet/sdk `branch`.").</summary>
