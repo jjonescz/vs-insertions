@@ -19,7 +19,7 @@ public sealed class GitHubFlowService(ILogger<GitHubFlowService> logger)
 
     /// <summary>
     /// Searches for all flow-related PRs in a single GraphQL request.
-    /// Combines incoming flow PRs, localization PRs, merge PRs, FBA source sync PRs, and outgoing flow PRs.
+    /// Combines incoming flow PRs, localization PRs, merge PRs, FBA source sync PRs, Dependabot PRs, and outgoing flow PRs.
     /// </summary>
     public async Task<FlowPrSearchResults> SearchAllPrsAsync(
         HttpClient client,
@@ -50,8 +50,9 @@ public sealed class GitHubFlowService(ILogger<GitHubFlowService> logger)
         AddSearch("locPrs", "q1", $"repo:{owner}/{repo} is:pr in:title \"Localized file check-in by OneLocBuild Task:\"", nodeFields);
         AddSearch("mergePrs", "q2", $"repo:{owner}/{repo} is:pr author:app/github-actions \"[automated] Merge branch\"", nodeFields);
         AddSearch("fbaPrs", "q3", $"repo:{owner}/{repo} is:pr author:app/github-actions in:title \"Update FBA sources\"", nodeFieldsWithBody);
+        AddSearch("dependabotPrs", "q4", $"repo:{owner}/{repo} is:pr author:app/dependabot", nodeFields);
 
-        int varIdx = 4;
+        int varIdx = 5;
         int outBatchCount = 0;
         foreach (var batch in outgoingRepos.Chunk(5))
         {
@@ -72,6 +73,7 @@ public sealed class GitHubFlowService(ILogger<GitHubFlowService> logger)
         SplitSearchByState(data?["locPrs"], repoName, result.OpenLocPrs, result.ClosedLocPrs);
         SplitSearchByState(data?["mergePrs"], repoName, result.OpenMergePrs, result.ClosedMergePrs);
         SplitSearchByState(data?["fbaPrs"], repoName, result.OpenFbaPrs, result.ClosedFbaPrs);
+        SplitSearchByState(data?["dependabotPrs"], repoName, result.OpenDependabotPrs, result.ClosedDependabotPrs);
 
         for (int i = 0; i < outBatchCount; i++)
             SplitSearchByState(data?[$"out_{i}"], null, result.OpenOutgoingFlowPrs, result.ClosedOutgoingFlowPrs);
@@ -1170,6 +1172,8 @@ public sealed class FlowPrSearchResults
     public List<FlowPr> ClosedMergePrs { get; } = [];
     public List<FlowPr> OpenFbaPrs { get; } = [];
     public List<FlowPr> ClosedFbaPrs { get; } = [];
+    public List<FlowPr> OpenDependabotPrs { get; } = [];
+    public List<FlowPr> ClosedDependabotPrs { get; } = [];
     public List<FlowPr> OpenOutgoingFlowPrs { get; } = [];
     public List<FlowPr> ClosedOutgoingFlowPrs { get; } = [];
 }
