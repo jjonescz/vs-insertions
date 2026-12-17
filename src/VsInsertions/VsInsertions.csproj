@@ -27,7 +27,7 @@
   <ItemGroup>
     <PackageReference Include="Azure.Data.Tables" Version="12.13.0" />
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
-    <PackageReference Include="HtmlSanitizer" Version="11.0.74" />
+    <PackageReference Include="HtmlSanitizer" Version="11.0.88" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="YamlDotNet" Version="18.1.0" />
   </ItemGroup>
