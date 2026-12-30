@@ -37,3 +37,7 @@ Authentication uses your local CLI credentials, so make sure you are signed in:
 
 Open in Visual Studio and start the app (<kbd>F5</kbd>)
 or in VSCode and run the build task (<kbd>Ctrl+Shift+B</kbd>).
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
